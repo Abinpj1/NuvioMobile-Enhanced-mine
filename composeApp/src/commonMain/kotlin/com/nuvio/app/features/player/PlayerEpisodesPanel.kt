@@ -292,7 +292,7 @@ private fun EpisodesListPanelContent(
 }
 
 @Composable
-private fun EpisodeSeasonChip(
+internal fun EpisodeSeasonChip(
     label: String,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -321,7 +321,7 @@ private fun EpisodeSeasonChip(
 }
 
 @Composable
-private fun EpisodeRow(
+internal fun EpisodeRow(
     episode: MetaVideo,
     isCurrent: Boolean,
     isWatched: Boolean,

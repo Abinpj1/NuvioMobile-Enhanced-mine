@@ -28,13 +28,21 @@ object PlayerOrientationPreference {
         _portrait.value = !_portrait.value
     }
 
+    fun setPortrait(value: Boolean) {
+        _portrait.value = value
+    }
+
     internal fun reset() {
         _portrait.value = false
     }
 }
 
+/**
+ * Locks the player orientation. The player opens in portrait by default; the fullscreen button
+ * switches it to landscape. Pass startInPortrait = false for screens that must open in landscape.
+ */
 @Composable
-expect fun LockPlayerToLandscape()
+expect fun LockPlayerToLandscape(startInPortrait: Boolean = true)
 
 @Composable
 expect fun rememberPlayerOrientationToggleSupported(): Boolean

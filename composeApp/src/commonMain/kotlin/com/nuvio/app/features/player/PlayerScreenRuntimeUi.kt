@@ -3,6 +3,14 @@ package com.nuvio.app.features.player
 import com.nuvio.app.features.watching.application.WatchingState
 import com.nuvio.app.features.home.MetaPreview
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.tween
@@ -67,6 +75,7 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
+    portraitLayout: Boolean,
     partyPanelWidth: Dp,
     partyPanelInset: Dp,
     dockPartyPanel: Boolean,
@@ -163,6 +172,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     }
     val isInPip = rememberIsInPictureInPicture()
     val fold = LocalFold.current?.takeIf { !isInPip }
+    val showPortrait = portraitLayout && fold == null && !isInPip && !isMiniPresentation
     val videoModifier = if (fold != null) Modifier.fillMaxWidth().height(fold.top) else Modifier.fillMaxSize()
     val panelModifier = if (fold != null) Modifier.fillMaxSize().padding(top = fold.bottom) else Modifier.fillMaxSize()
     val playbackGesturesEnabled = initialLoadCompleted && errorMessage == null
@@ -250,9 +260,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
 
     BindAutoSyncRuntimeEffects() // AutoSync hook
 
+    val playerSurfaceContent: @Composable () -> Unit = {
     Box(
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = (if (showPortrait) Modifier.fillMaxWidth().aspectRatio(16f / 9f) else Modifier.fillMaxSize())
             .padding(end = partyPanelInset)
             .clipToBounds()
             .onSizeChanged { layoutSize = it }
@@ -404,7 +414,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
 
         if (!isMiniPresentation) {
         AnimatedVisibility(
-            visible = playerSettingsUiState.pauseOverlayEnabled && pausedOverlayVisible && !controlsVisible && !playerControlsLocked && fold == null,
+            visible = playerSettingsUiState.pauseOverlayEnabled && pausedOverlayVisible && !controlsVisible && !playerControlsLocked && fold == null && !showPortrait,
             enter = fadeIn(animationSpec = tween(durationMillis = 220)),
             exit = fadeOut(animationSpec = tween(durationMillis = 180)),
         ) {
@@ -424,6 +434,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         }
 
         RenderPlayerControls(
+            portraitLayout = showPortrait,
             isEpisode = isEpisode,
             folded = fold != null,
             modifier = panelModifier,
@@ -453,6 +464,20 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             )
         }
         }
+    }
+    }
+    if (showPortrait) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .windowInsetsPadding(WindowInsets.statusBars),
+        ) {
+            playerSurfaceContent()
+            PortraitInfoPanel(modifier = Modifier.weight(1f))
+        }
+    } else {
+        playerSurfaceContent()
     }
     // Panels sit outside the clipped video box so the docked party panel can take the freed space.
     if (!isMiniPresentation) {
@@ -493,6 +518,7 @@ private fun PlayerScreenRuntime.currentInitialPositionRequestKey(): String? {
 
 @Composable
 private fun PlayerScreenRuntime.RenderPlayerControls(
+    portraitLayout: Boolean,
     isEpisode: Boolean,
     folded: Boolean,
     modifier: Modifier,
@@ -555,6 +581,20 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
         val portraitPlayback by PlayerOrientationPreference.portrait.collectAsStateWithLifecycle()
         val pipAvailable = isIos && playerSettingsUiState.miniPlayerEnabled &&
             playerController?.isPictureInPictureSupported() == true
+        if (portraitLayout) {
+            RenderPortraitControls(
+                qualityLabel = playerQualityControlLabel(),
+                onQualityClick = { openQualityPanel() },
+                onMinimizeClick = if (!isIos && canHandOffToMiniPlayer()) {
+                    {
+                        InAppLogger.info("Player/MiniPlayer", "minimize requested")
+                        if (handOffToMiniPlayer()) args.onBack()
+                    }
+                } else null,
+                modifier = modifier,
+            )
+            return@AnimatedVisibility
+        }
         PlayerControlsShell(
             title = title,
             titleLogo = playerTitleLogo,

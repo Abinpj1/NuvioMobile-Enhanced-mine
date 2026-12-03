@@ -231,6 +231,10 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
             LocalPlayerAvoidDisplayCutout provides playerSettingsUiState.avoidDisplayCutout,
         ) {
             runtime.RenderPlayerRuntimeUi(
+                portraitLayout = maxHeight > maxWidth &&
+                    LocalFold.current == null &&
+                    !isInPip &&
+                    !runtime.isMiniPresentation,
                 partyPanelWidth = partyPanelWidth,
                 partyPanelInset = partyPanelInset,
                 dockPartyPanel = dockPartyPanel,
