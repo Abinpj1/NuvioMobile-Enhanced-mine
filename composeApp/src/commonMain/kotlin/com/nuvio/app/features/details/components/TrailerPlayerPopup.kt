@@ -86,7 +86,7 @@ fun TrailerPlayerPopup(
     }
 
     if (isIos || fullscreen) {
-        LockPlayerToLandscape()
+        LockPlayerToLandscape(startInPortrait = false)
         FullscreenPlayerDialog(onDismiss = exitFullscreen) {
             TrailerPlayer(
                 source = playbackSource,
