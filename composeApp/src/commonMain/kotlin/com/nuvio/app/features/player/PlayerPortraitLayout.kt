@@ -3,6 +3,9 @@ package com.nuvio.app.features.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,8 +99,30 @@ internal fun PlayerScreenRuntime.RenderPortraitControls(
     var menuOpen by remember { mutableStateOf(false) }
     val white = Color.White
 
-    Box(modifier = modifier.background(Color.Black.copy(alpha = 0.40f))) {
-        // Top bar: back, quality, more
+    // Hide the controls by themselves a few seconds after the last touch while playing.
+    LaunchedEffect(
+        controlsActivityTick,
+        snapshot.isPlaying,
+        isScrubbingTimeline,
+        isTouchingTimeline,
+        menuOpen,
+    ) {
+        if (!snapshot.isPlaying || isScrubbingTimeline || isTouchingTimeline || menuOpen) {
+            return@LaunchedEffect
+        }
+        delay(3500)
+        controlsVisible = false
+    }
+
+    Box(
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.40f))
+            // A tap on the empty part of the video hides the controls.
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { controlsVisible = false })
+            },
+    ) {
+        // Top bar: back (minimize), quality, more
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -105,10 +130,16 @@ internal fun PlayerScreenRuntime.RenderPortraitControls(
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { exitPlayer() }) {
+            IconButton(
+                onClick = {
+                    // Shrink into the in-app mini player when possible, so the user can keep
+                    // browsing. If that is not available, close the player.
+                    if (onMinimizeClick != null) onMinimizeClick() else exitPlayer()
+                },
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = "Back",
+                    contentDescription = "Minimize",
                     tint = white,
                     modifier = Modifier.size(30.dp),
                 )
