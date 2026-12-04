@@ -28,7 +28,8 @@ private const val preferPlayerLandscapeNotification = "NuvioPlayerPreferLandscap
 private var playerLandscapeLockCount = 0
 
 @Composable
-actual fun LockPlayerToLandscape() {
+actual fun LockPlayerToLandscape(startInPortrait: Boolean) {
+    remember { if (playerLandscapeLockCount == 0) PlayerOrientationPreference.setPortrait(startInPortrait) }
     DisposableEffect(Unit) {
         playerLandscapeLockCount += 1
         if (playerLandscapeLockCount == 1) {
