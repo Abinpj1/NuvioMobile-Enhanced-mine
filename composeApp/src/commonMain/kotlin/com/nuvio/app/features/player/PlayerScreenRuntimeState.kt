@@ -197,6 +197,10 @@ internal class PlayerScreenRuntime(
     var accumulatedSeekState by mutableStateOf<PlayerAccumulatedSeekState?>(null)
     var initialLoadCompleted by mutableStateOf(false)
     var isMiniPresentation by mutableStateOf(false)
+    // Last real playback position for the current source. A video surface that is rebuilt
+    // (for example when the mini player is expanded) starts from here, not from the old resume point.
+    var lastKnownPlaybackKey: PlaybackKey? = null
+    var lastKnownPositionMs: Long = 0L
     var speedBoostRestoreSpeed by mutableStateOf<Float?>(null)
     var isHoldToSpeedGestureActive by mutableStateOf(false)
     var initialSeekApplied by mutableStateOf(

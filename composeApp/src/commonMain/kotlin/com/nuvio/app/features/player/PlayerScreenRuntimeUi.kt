@@ -312,6 +312,16 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         val playerSurfaceSourceUrl = if (isP2pPlaybackActive) p2pResolvedSourceUrl else activePlaybackSourceUrl
         val playbackKey = activePlaybackKey
         val initialPositionRequestKey = currentInitialPositionRequestKey()
+        val initialAtSurfaceCreation = remember(playbackKey) { activeInitialPositionMs }
+        val restoredStartPositionMs = remember(playbackKey) {
+            if (lastKnownPlaybackKey == playbackKey) lastKnownPositionMs else 0L
+        }
+        val effectiveInitialPositionMs =
+            if (activeInitialPositionMs == initialAtSurfaceCreation && restoredStartPositionMs > 0L) {
+                restoredStartPositionMs
+            } else {
+                activeInitialPositionMs
+            }
 
         val resolvedAutoEngineState = remember(sourcePlaybackKey) {
             mutableStateOf<AndroidPlaybackEngine?>(null)
@@ -356,7 +366,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     streamType = activeStreamType,
                     modifier = videoModifier,
                     playWhenReady = shouldPlay,
-                    initialPositionMs = activeInitialPositionMs.takeIf { it > 0L },
+                    initialPositionMs = effectiveInitialPositionMs.takeIf { it > 0L },
                     initialPositionRequestKey = initialPositionRequestKey,
                     resizeMode = if (partyPanelInset > 0.dp) PlayerResizeMode.Fit else resizeMode,
                     playbackEngine = playbackEngineOverride ?: resolvedAutoEngine,
@@ -376,6 +386,10 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                     },
                     onSnapshot = { snapshot ->
                         if (!active.value || !updatePlaybackSnapshot(snapshot, playbackKey)) return@PlatformPlayerSurface
+                        if (initialSeekApplied && snapshot.positionMs > 0L) {
+                            lastKnownPlaybackKey = playbackKey
+                            lastKnownPositionMs = snapshot.positionMs
+                        }
                         checkAutoSubtitleRewindWatermark(snapshot.positionMs)
                         refreshAudioTracksIfChanged()
                         if (!snapshot.isLoading) initialLoadCompleted = true
@@ -466,18 +480,22 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         }
     }
     }
-    if (showPortrait) {
-        Column(
-            modifier = Modifier
+    // One Column in both layouts, so the video surface is never rebuilt when the layout
+    // changes (portrait, fullscreen, picture-in-picture). Rebuilding it restarts playback.
+    Column(
+        modifier = if (showPortrait) {
+            Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .windowInsetsPadding(WindowInsets.statusBars),
-        ) {
-            playerSurfaceContent()
+                .windowInsetsPadding(WindowInsets.statusBars)
+        } else {
+            Modifier.fillMaxSize()
+        },
+    ) {
+        playerSurfaceContent()
+        if (showPortrait) {
             PortraitInfoPanel(modifier = Modifier.weight(1f))
         }
-    } else {
-        playerSurfaceContent()
     }
     // Panels sit outside the clipped video box so the docked party panel can take the freed space.
     if (!isMiniPresentation) {
@@ -565,6 +583,11 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             controlsVisible = true
             showParentalGuide = false
         }
+    }
+    // The portrait controls do not draw the parental guide animation, which is what normally
+    // clears this flag. Left on, it keeps the controls on screen and blocks auto-hide.
+    LaunchedEffect(portraitLayout, showParentalGuide) {
+        if (portraitLayout && showParentalGuide) showParentalGuide = false
     }
     AnimatedVisibility(
         visible = (controlsVisible || folded || showParentalGuide) && !playerControlsLocked && !isInPip &&
