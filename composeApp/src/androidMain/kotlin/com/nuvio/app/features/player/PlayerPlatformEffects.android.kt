@@ -31,9 +31,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 import kotlin.math.roundToInt
 
 @Composable
-actual fun LockPlayerToLandscape() {
+actual fun LockPlayerToLandscape(startInPortrait: Boolean) {
     val activity = LocalContext.current.findActivity() ?: return
     if (!activity.shouldForceLandscapePlayer()) return
+    remember(activity) { PlayerOrientationPreference.setPortrait(startInPortrait) }
     val portrait = PlayerOrientationPreference.portrait.collectAsState().value
     val target = if (portrait) {
         ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -76,12 +77,17 @@ actual fun HidePlayerSystemBars() {
     val activity = LocalContext.current.findActivity() ?: return
     val view = LocalView.current
     val window = (view.parent as? DialogWindowProvider)?.window ?: activity.window
+    val portrait = PlayerOrientationPreference.portrait.collectAsState().value
 
-    DisposableEffect(window) {
+    DisposableEffect(window, portrait) {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         val previousBehavior = controller.systemBarsBehavior
 
-        controller.hide(WindowInsetsCompat.Type.systemBars())
+        if (portrait) {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        }
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
