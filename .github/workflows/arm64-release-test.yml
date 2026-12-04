@@ -1,0 +1,80 @@
+name: Build arm64 Release (test signed)
+
+on:
+  workflow_dispatch:
+    inputs:
+      minify:
+        description: "Shrink and optimize code (turn off if the app crashes)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  arm64-release:
+    name: Build fullRelease APK (arm64-v8a)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Prepare runtime properties
+        env:
+          LOCAL_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
+        run: |
+          if [ -n "$LOCAL_PROPERTIES_BASE64" ]; then
+            printf '%s' "$LOCAL_PROPERTIES_BASE64" | base64 --decode > local.properties
+            sed -i -E '/^[[:space:]]*(sdk\.dir|NUVIO_RELEASE_STORE_FILE)[[:space:]]*=/d' local.properties
+          else
+            touch local.properties
+          fi
+
+      - name: Restore test keystore
+        id: ks-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/nuvio-test.jks
+          key: nuvio-test-keystore-v1
+
+      - name: Create test keystore
+        if: steps.ks-cache.outputs.cache-hit != 'true'
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/nuvio-test.jks" \
+            -storepass nuviotest -keypass nuviotest -alias nuviotest \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Nuvio Test"
+
+      - name: Add signing info
+        run: |
+          printf '\nNUVIO_RELEASE_STORE_FILE=%s\nNUVIO_RELEASE_STORE_PASSWORD=nuviotest\nNUVIO_RELEASE_KEY_ALIAS=nuviotest\nNUVIO_RELEASE_KEY_PASSWORD=nuviotest\n' "$RUNNER_TEMP/nuvio-test.jks" >> local.properties
+
+      - name: Set up Rust
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: Build fullRelease APKs
+        run: ./gradlew :androidApp:assembleFullRelease -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore -PreleaseMinifyEnabled=${{ inputs.minify }} --stacktrace
+
+      - name: Pick the arm64-v8a APK
+        run: |
+          ls -la androidApp/build/outputs/apk/full/release/
+          cp androidApp/build/outputs/apk/full/release/*arm64-v8a*.apk nuvio-arm64-release.apk
+
+      - name: Upload arm64 APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: nuvio-arm64-release.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
